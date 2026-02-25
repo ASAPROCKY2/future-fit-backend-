@@ -1,0 +1,584 @@
+{
+  "id": "6f586dfe-fdab-491f-b9ef-cd05b226e3d6",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.admin_users": {
+      "name": "admin_users",
+      "schema": "",
+      "columns": {
+        "AdminID": {
+          "name": "AdminID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "FullName": {
+          "name": "FullName",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Email": {
+          "name": "Email",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Password": {
+          "name": "Password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Role": {
+          "name": "Role",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'admin'"
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
+        "LastLogin": {
+          "name": "LastLogin",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "admin_users_Email_unique": {
+          "name": "admin_users_Email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "Email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.kcse_grades": {
+      "name": "kcse_grades",
+      "schema": "",
+      "columns": {
+        "GradeID": {
+          "name": "GradeID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "Grade": {
+          "name": "Grade",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Points": {
+          "name": "Points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "kcse_grades_Grade_unique": {
+          "name": "kcse_grades_Grade_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "Grade"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.programme_subject_requirements": {
+      "name": "programme_subject_requirements",
+      "schema": "",
+      "columns": {
+        "RequirementID": {
+          "name": "RequirementID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ProgrammeID": {
+          "name": "ProgrammeID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SubjectID": {
+          "name": "SubjectID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MinimumPoints": {
+          "name": "MinimumPoints",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "IsMandatory": {
+          "name": "IsMandatory",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "programme_subject_requirements_ProgrammeID_programmes_ProgrammeID_fk": {
+          "name": "programme_subject_requirements_ProgrammeID_programmes_ProgrammeID_fk",
+          "tableFrom": "programme_subject_requirements",
+          "tableTo": "programmes",
+          "columnsFrom": [
+            "ProgrammeID"
+          ],
+          "columnsTo": [
+            "ProgrammeID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "programme_subject_requirements_SubjectID_subjects_SubjectID_fk": {
+          "name": "programme_subject_requirements_SubjectID_subjects_SubjectID_fk",
+          "tableFrom": "programme_subject_requirements",
+          "tableTo": "subjects",
+          "columnsFrom": [
+            "SubjectID"
+          ],
+          "columnsTo": [
+            "SubjectID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.programmes": {
+      "name": "programmes",
+      "schema": "",
+      "columns": {
+        "ProgrammeID": {
+          "name": "ProgrammeID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ProgrammeName": {
+          "name": "ProgrammeName",
+          "type": "varchar(150)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ProgrammeCode": {
+          "name": "ProgrammeCode",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ProgrammeLevel": {
+          "name": "ProgrammeLevel",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MinimumMeanPoints": {
+          "name": "MinimumMeanPoints",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ClusterType": {
+          "name": "ClusterType",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Duration": {
+          "name": "Duration",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CareerOpportunities": {
+          "name": "CareerOpportunities",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "EntryRequirements": {
+          "name": "EntryRequirements",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "TuitionFee": {
+          "name": "TuitionFee",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ModeOfStudy": {
+          "name": "ModeOfStudy",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Highlights": {
+          "name": "Highlights",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "programmes_ProgrammeCode_unique": {
+          "name": "programmes_ProgrammeCode_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "ProgrammeCode"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.recommendations": {
+      "name": "recommendations",
+      "schema": "",
+      "columns": {
+        "RecommendationID": {
+          "name": "RecommendationID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "SubmissionID": {
+          "name": "SubmissionID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ProgrammeID": {
+          "name": "ProgrammeID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MatchScore": {
+          "name": "MatchScore",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Qualified": {
+          "name": "Qualified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "recommendations_SubmissionID_student_submissions_SubmissionID_fk": {
+          "name": "recommendations_SubmissionID_student_submissions_SubmissionID_fk",
+          "tableFrom": "recommendations",
+          "tableTo": "student_submissions",
+          "columnsFrom": [
+            "SubmissionID"
+          ],
+          "columnsTo": [
+            "SubmissionID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "recommendations_ProgrammeID_programmes_ProgrammeID_fk": {
+          "name": "recommendations_ProgrammeID_programmes_ProgrammeID_fk",
+          "tableFrom": "recommendations",
+          "tableTo": "programmes",
+          "columnsFrom": [
+            "ProgrammeID"
+          ],
+          "columnsTo": [
+            "ProgrammeID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.student_subject_grades": {
+      "name": "student_subject_grades",
+      "schema": "",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "SubmissionID": {
+          "name": "SubmissionID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SubjectID": {
+          "name": "SubjectID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "GradePoints": {
+          "name": "GradePoints",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "student_subject_grades_SubmissionID_student_submissions_SubmissionID_fk": {
+          "name": "student_subject_grades_SubmissionID_student_submissions_SubmissionID_fk",
+          "tableFrom": "student_subject_grades",
+          "tableTo": "student_submissions",
+          "columnsFrom": [
+            "SubmissionID"
+          ],
+          "columnsTo": [
+            "SubmissionID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "student_subject_grades_SubjectID_subjects_SubjectID_fk": {
+          "name": "student_subject_grades_SubjectID_subjects_SubjectID_fk",
+          "tableFrom": "student_subject_grades",
+          "tableTo": "subjects",
+          "columnsFrom": [
+            "SubjectID"
+          ],
+          "columnsTo": [
+            "SubjectID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.student_submissions": {
+      "name": "student_submissions",
+      "schema": "",
+      "columns": {
+        "SubmissionID": {
+          "name": "SubmissionID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "MeanPoints": {
+          "name": "MeanPoints",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "SubmittedAt": {
+          "name": "SubmittedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.subjects": {
+      "name": "subjects",
+      "schema": "",
+      "columns": {
+        "SubjectID": {
+          "name": "SubjectID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "SubjectName": {
+          "name": "SubjectName",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "subjects_SubjectName_unique": {
+          "name": "subjects_SubjectName_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "SubjectName"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.system_logs": {
+      "name": "system_logs",
+      "schema": "",
+      "columns": {
+        "LogID": {
+          "name": "LogID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "AdminID": {
+          "name": "AdminID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Action": {
+          "name": "Action",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Module": {
+          "name": "Module",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "IPAddress": {
+          "name": "IPAddress",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "system_logs_AdminID_admin_users_AdminID_fk": {
+          "name": "system_logs_AdminID_admin_users_AdminID_fk",
+          "tableFrom": "system_logs",
+          "tableTo": "admin_users",
+          "columnsFrom": [
+            "AdminID"
+          ],
+          "columnsTo": [
+            "AdminID"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
