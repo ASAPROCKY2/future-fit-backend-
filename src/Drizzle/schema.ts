@@ -3,12 +3,11 @@ import {
   text,
   varchar,
   serial,
-  pgTable,
   decimal,
   integer,
   boolean,
-  date,
-  timestamp
+  timestamp,
+  pgTable,
 } from "drizzle-orm/pg-core";
 
 /* =====================================================
@@ -128,7 +127,7 @@ export const RecommendationsTable = pgTable("recommendations", {
 });
 
 /* =====================================================
-   8️⃣ ADMIN USERS TABLE
+   8️⃣ ADMIN USERS TABLE (UPDATED WITH image_url)
 ===================================================== */
 export const AdminUsersTable = pgTable("admin_users", {
   adminID: serial("AdminID").primaryKey(),
@@ -149,11 +148,13 @@ export const AdminUsersTable = pgTable("admin_users", {
 
   lastLogin: timestamp("LastLogin"),
 
+  image_url: text("ImageURL"), // ✅ NEW: stores profile image URL
+
   createdAt: timestamp("CreatedAt").defaultNow()
 });
 
 /* =====================================================
-   9️⃣ SYSTEM LOGS TABLE (NEW)
+   9️⃣ SYSTEM LOGS TABLE
 ===================================================== */
 export const SystemLogsTable = pgTable("system_logs", {
   logID: serial("LogID").primaryKey(),
@@ -164,10 +165,8 @@ export const SystemLogsTable = pgTable("system_logs", {
     }),
 
   action: varchar("Action", { length: 50 }).notNull(),
-  // CREATE / UPDATE / DELETE / LOGIN / LOGOUT
 
   module: varchar("Module", { length: 100 }).notNull(),
-  // PROGRAMME / SUBJECT / AUTH / SYSTEM
 
   description: text("Description"),
 

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken"; // ✅ ADD THIS IMPORT
 
 import {
   createAdminService,
@@ -11,6 +12,12 @@ import {
   updateAdminService,
   deleteAdminService,
 } from "../AdminUser/AdminUser.service";
+
+// ✅ IMPORT LOG SERVICES
+import {
+  logAdminLoginService,
+  logAdminLogoutService,
+} from "../logs/logs.service";
 
 /* =====================================================
    CREATE ADMIN (No Auth / Open for Testing)
@@ -41,6 +48,7 @@ export const createAdminController = async (req: Request, res: Response) => {
 
 /* =====================================================
    ADMIN LOGIN (No Auth Required)
+   ✅ UPDATED: JWT expires in 12 hours
 ===================================================== */
 export const adminLoginController = async (req: Request, res: Response) => {
   try {
@@ -48,16 +56,38 @@ export const adminLoginController = async (req: Request, res: Response) => {
 
     const admin = await adminLoginService(email);
 
+    // ✅ Prevent crash if admin not found
+    if (!admin) {
+      return res.status(401).json({ message: "Invalid credentials" });
+    }
+
     const isMatch = await bcrypt.compare(password, admin.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    // Skip JWT token for Postman testing if you like, or keep it
     await updateLastLoginService(admin.adminID);
 
+    // ✅ LOG LOGIN (SAFE — does not affect login flow)
+    await logAdminLoginService({
+      adminID: admin.adminID,
+      ipAddress: req.ip,
+    });
+
+    // ✅ GENERATE JWT TOKEN with 12h expiry
+    const token = jwt.sign(
+      {
+        adminID: admin.adminID,
+        role: admin.role,
+      },
+      process.env.JWT_SECRET as string,
+      { expiresIn: "12h" } // 🔹 Increased to 12 hours
+    );
+
+    // ✅ RETURN TOKEN IN RESPONSE
     res.status(200).json({
       message: "Login successful",
+      token, // 👈 THIS IS THE IMPORTANT PART
       admin: {
         adminID: admin.adminID,
         fullName: admin.fullName,
@@ -67,6 +97,31 @@ export const adminLoginController = async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     res.status(400).json({ message: error.message });
+  }
+};
+
+/* =====================================================
+   ADMIN LOGOUT
+===================================================== */
+export const adminLogoutController = async (req: Request, res: Response) => {
+  try {
+    const { adminID } = req.body;
+
+    if (!adminID) {
+      return res.status(400).json({ message: "Admin ID required" });
+    }
+
+    // ✅ LOG LOGOUT
+    await logAdminLogoutService({
+      adminID,
+      ipAddress: req.ip,
+    });
+
+    res.status(200).json({
+      message: "Logout successful",
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
   }
 };
 

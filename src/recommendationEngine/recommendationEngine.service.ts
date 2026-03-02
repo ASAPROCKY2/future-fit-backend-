@@ -7,15 +7,34 @@ import {
   StudentSubjectGradesTable,
   RecommendationsTable,
 } from "../Drizzle/schema";
-import { createRecommendationService } from "../Recommendations/recommendations.service";
+
+/* =====================================================
+   🔥 INTERNAL CACHE (SAFE – DOES NOT CHANGE API)
+===================================================== */
+
+// Cached data (lives in memory while server runs)
+let cachedProgrammes:
+  | typeof ProgrammesTable.$inferSelect[]
+  | null = null;
+
+let cachedRequirementsMap:
+  | Map<number, typeof ProgrammeSubjectRequirementsTable.$inferSelect[]>
+  | null = null;
+
+/* Optional: Call this after admin updates programmes/requirements */
+export const clearProgrammeCache = () => {
+  cachedProgrammes = null;
+  cachedRequirementsMap = null;
+};
 
 /* =============================
    GENERATE RECOMMENDATIONS FOR A SUBMISSION
+   (OPTIMIZED + CACHED + SAFE)
 ============================= */
 export const generateRecommendationsForSubmission = async (
   submissionID: number
 ) => {
-  // 1️⃣ Get submission
+  /* 1️⃣ Get submission (UNCHANGED) */
   const [submission] = await db
     .select()
     .from(StudentSubmissionsTable)
@@ -25,7 +44,7 @@ export const generateRecommendationsForSubmission = async (
     throw new Error("Submission not found");
   }
 
-  // 2️⃣ Get all grades for this submission
+  /* 2️⃣ Get all grades (UNCHANGED) */
   const grades = await db
     .select()
     .from(StudentSubjectGradesTable)
@@ -36,28 +55,59 @@ export const generateRecommendationsForSubmission = async (
     gradesMap.set(g.subjectID, g.gradePoints);
   }
 
-  // 3️⃣ Delete old recommendations
+  /* 3️⃣ Delete old recommendations (UNCHANGED) */
   await db
     .delete(RecommendationsTable)
     .where(eq(RecommendationsTable.submissionID, submissionID));
 
-  // 4️⃣ Get all programmes
-  const programmes = await db.select().from(ProgrammesTable);
-
-  // 5️⃣ Get all requirements
-  const allRequirements = await db
-    .select()
-    .from(ProgrammeSubjectRequirementsTable);
-
-  const requirementsMap = new Map<number, typeof allRequirements>();
-  for (const req of allRequirements) {
-    if (!requirementsMap.has(req.programmeID)) requirementsMap.set(req.programmeID, []);
-    requirementsMap.get(req.programmeID)!.push(req);
+  /* =====================================================
+     4️⃣ LOAD PROGRAMMES (CACHED)
+  ===================================================== */
+  if (!cachedProgrammes) {
+    cachedProgrammes = await db.select().from(ProgrammesTable);
   }
 
-  // 6️⃣ Evaluate each programme
+  const programmes = cachedProgrammes;
+
+  /* =====================================================
+     5️⃣ LOAD REQUIREMENTS + BUILD MAP (CACHED)
+  ===================================================== */
+  if (!cachedRequirementsMap) {
+    const allRequirements = await db
+      .select()
+      .from(ProgrammeSubjectRequirementsTable);
+
+    const map = new Map<
+      number,
+      typeof ProgrammeSubjectRequirementsTable.$inferSelect[]
+    >();
+
+    for (const req of allRequirements) {
+      if (!map.has(req.programmeID)) {
+        map.set(req.programmeID, []);
+      }
+      map.get(req.programmeID)!.push(req);
+    }
+
+    cachedRequirementsMap = map;
+  }
+
+  const requirementsMap = cachedRequirementsMap;
+
+  /* =====================================================
+     6️⃣ EVALUATE PROGRAMMES (UNCHANGED LOGIC)
+  ===================================================== */
+  const recommendationsToInsert: {
+    submissionID: number;
+    programmeID: number;
+    matchScore: string;
+    qualified: boolean;
+  }[] = [];
+
   for (const programme of programmes) {
-    const requirements = requirementsMap.get(programme.programmeID) || [];
+    const requirements =
+      requirementsMap.get(programme.programmeID) || [];
+
     if (requirements.length === 0) continue;
 
     let qualified = true;
@@ -73,17 +123,27 @@ export const generateRecommendationsForSubmission = async (
       }
     }
 
-    const matchScore = (matchedSubjects / requirements.length) * 100;
+    const matchScore =
+      (matchedSubjects / requirements.length) * 100;
 
-    await createRecommendationService({
+    recommendationsToInsert.push({
       submissionID,
       programmeID: programme.programmeID,
-      matchScore,
+      matchScore: matchScore.toString(), // KEEP STRING (schema compatibility)
       qualified,
     });
   }
 
-  // 7️⃣ Return only qualified programmes with programmeName AND programmeLevel
+  /* =====================================================
+     7️⃣ BULK INSERT (UNCHANGED)
+  ===================================================== */
+  if (recommendationsToInsert.length > 0) {
+    await db.insert(RecommendationsTable).values(recommendationsToInsert);
+  }
+
+  /* =====================================================
+     8️⃣ RETURN STRUCTURE (100% UNCHANGED)
+  ===================================================== */
   return db
     .select({
       recommendationID: RecommendationsTable.recommendationID,
@@ -91,13 +151,16 @@ export const generateRecommendationsForSubmission = async (
       programmeID: RecommendationsTable.programmeID,
       matchScore: RecommendationsTable.matchScore,
       qualified: RecommendationsTable.qualified,
-      programmeName: ProgrammesTable.programmeName,   // ✅ existing
-      programmeLevel: ProgrammesTable.programmeLevel, // ✅ new field added
+      programmeName: ProgrammesTable.programmeName,
+      programmeLevel: ProgrammesTable.programmeLevel,
     })
     .from(RecommendationsTable)
     .leftJoin(
       ProgrammesTable,
-      eq(RecommendationsTable.programmeID, ProgrammesTable.programmeID)
+      eq(
+        RecommendationsTable.programmeID,
+        ProgrammesTable.programmeID
+      )
     )
     .where(
       and(

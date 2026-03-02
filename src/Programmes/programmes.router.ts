@@ -1,4 +1,9 @@
-import { Express } from "express";
+import { Express, Response, NextFunction } from "express";
+import {
+  adminOrSuperAdminAuth,
+  AuthRequest
+} from "../middleware/bearAuth";
+
 import {
   createProgrammeController,
   getAllProgrammesController,
@@ -11,85 +16,117 @@ import {
 } from "./programmes.controller";
 
 const ProgrammesRoutes = (app: Express) => {
-  /* =============================
-     CREATE & LIST
-  ============================= */
-
-  app.post("/programme", async (req, res, next) => {
-    try {
-      await createProgrammeController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/programme", async (req, res, next) => {
-    try {
-      await getAllProgrammesController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
 
   /* =============================
-     STATIC / FILTER ROUTES
+     🔓 PUBLIC ROUTES (NO AUTH)
   ============================= */
 
-  app.get("/programme/filter", async (req, res, next) => {
-    try {
-      await filterProgrammesController(req, res);
-    } catch (error) {
-      next(error);
+  // Get all programmes
+  app.get(
+    "/programme",
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await getAllProgrammesController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
 
-  app.get("/programme/requirements/:id", async (req, res, next) => {
-    try {
-      await getProgrammeWithRequirementsController(req, res);
-    } catch (error) {
-      next(error);
+  // Filter programmes
+  app.get(
+    "/programme/filter",
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await filterProgrammesController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
+
+  // Get programme with subject requirements
+  app.get(
+    "/programme/requirements/:id",
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await getProgrammeWithRequirementsController(req, res);
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
+  // Get programme by code
+  app.get(
+    "/programme/code/:code",
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await getProgrammeByCodeController(req, res);
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
 
   /* =============================
-     SEMI-DYNAMIC ROUTES
+     DYNAMIC ID ROUTE (MUST STAY LAST)
   ============================= */
 
-  app.get("/programme/code/:code", async (req, res, next) => {
-    try {
-      await getProgrammeByCodeController(req, res);
-    } catch (error) {
-      next(error);
+  // Get programme by ID
+  app.get(
+    "/programme/:id",
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await getProgrammeByIdController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
 
   /* =============================
-     DYNAMIC ID ROUTES (LAST)
+     🔐 PROTECTED ROUTES (AUTH REQUIRED)
   ============================= */
 
-  app.get("/programme/:id", async (req, res, next) => {
-    try {
-      await getProgrammeByIdController(req, res);
-    } catch (error) {
-      next(error);
+  // Create programme
+  app.post(
+    "/programme",
+    ...adminOrSuperAdminAuth,
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await createProgrammeController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
 
-  app.put("/programme/:id", async (req, res, next) => {
-    try {
-      await updateProgrammeController(req, res);
-    } catch (error) {
-      next(error);
+  // Update programme
+  app.put(
+    "/programme/:id",
+    ...adminOrSuperAdminAuth,
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await updateProgrammeController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
 
-  app.delete("/programme/:id", async (req, res, next) => {
-    try {
-      await deleteProgrammeController(req, res);
-    } catch (error) {
-      next(error);
+  // Delete programme
+  app.delete(
+    "/programme/:id",
+    ...adminOrSuperAdminAuth,
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      try {
+        await deleteProgrammeController(req, res);
+      } catch (error) {
+        next(error);
+      }
     }
-  });
+  );
 };
 
 export default ProgrammesRoutes;

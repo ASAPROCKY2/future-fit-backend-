@@ -1,5 +1,5 @@
 {
-  "id": "6f586dfe-fdab-491f-b9ef-cd05b226e3d6",
+  "id": "c8234657-dbf6-47e8-97a0-4b14946b4874",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -49,6 +49,12 @@
         "LastLogin": {
           "name": "LastLogin",
           "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ImageURL": {
+          "name": "ImageURL",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

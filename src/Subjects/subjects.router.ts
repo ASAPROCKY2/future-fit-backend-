@@ -1,4 +1,9 @@
-import { Express, Request, Response, NextFunction } from "express";
+import { Express, Response, NextFunction } from "express";
+import {
+  adminOrSuperAdminAuth,
+  AuthRequest
+} from "../middleware/bearAuth";
+
 import {
   createSubjectController,
   getAllSubjectsController,
@@ -14,18 +19,13 @@ import {
 } from "./subjects.controller";
 
 const SubjectRoutes = (app: Express) => {
-  /* =============================
-     CREATE & LIST
-  ============================= */
-  app.post("/subject", async (req, res, next) => {
-    try {
-      await createSubjectController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
 
-  app.get("/subject", async (req, res, next) => {
+  /* =============================
+     🔓 PUBLIC ROUTES (NO AUTH)
+  ============================= */
+
+  // Get all subjects
+  app.get("/subject", async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await getAllSubjectsController(req, res);
     } catch (error) {
@@ -33,10 +33,8 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  /* =============================
-     FILTER & SEARCH
-  ============================= */
-  app.get("/subject/filter", async (req, res, next) => {
+  // Filter subjects by criteria
+  app.get("/subject/filter", async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await filterSubjectsController(req, res);
     } catch (error) {
@@ -44,7 +42,8 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  app.get("/subject/name/:name", async (req, res, next) => {
+  // Get subject by name
+  app.get("/subject/name/:name", async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await getSubjectByNameController(req, res);
     } catch (error) {
@@ -52,10 +51,8 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  /* =============================
-     PROGRAMME-SPECIFIC SUBJECTS
-  ============================= */
-  app.get("/subject/programme/:programmeID", async (req, res, next) => {
+  // Get subjects required for a specific programme
+  app.get("/subject/programme/:programmeID", async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await getProgrammeSubjectsController(req, res);
     } catch (error) {
@@ -63,34 +60,12 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  app.post("/subject/programme-requirement", async (req, res, next) => {
-    try {
-      await addProgrammeSubjectRequirementController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.put("/subject/programme-requirement/:requirementID", async (req, res, next) => {
-    try {
-      await updateProgrammeSubjectRequirementController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.delete("/subject/programme-requirement/:requirementID", async (req, res, next) => {
-    try {
-      await deleteProgrammeSubjectRequirementController(req, res);
-    } catch (error) {
-      next(error);
-    }
-  });
-
   /* =============================
-     DYNAMIC ID ROUTES (LAST)
+     DYNAMIC ID ROUTE (MUST STAY LAST AMONG GETS)
   ============================= */
-  app.get("/subject/:id", async (req, res, next) => {
+
+  // Get subject by ID
+  app.get("/subject/:id", async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await getSubjectByIdController(req, res);
     } catch (error) {
@@ -98,7 +73,48 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  app.put("/subject/:id", async (req, res, next) => {
+  /* =============================
+     🔐 PROTECTED ROUTES (AUTH REQUIRED)
+  ============================= */
+
+  // Create a new subject
+  app.post("/subject", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      await createSubjectController(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Add subject requirement to programme
+  app.post("/subject/programme-requirement", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      await addProgrammeSubjectRequirementController(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update programme subject requirement
+  app.put("/subject/programme-requirement/:requirementID", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      await updateProgrammeSubjectRequirementController(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete programme subject requirement
+  app.delete("/subject/programme-requirement/:requirementID", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      await deleteProgrammeSubjectRequirementController(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update subject by ID
+  app.put("/subject/:id", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await updateSubjectController(req, res);
     } catch (error) {
@@ -106,7 +122,8 @@ const SubjectRoutes = (app: Express) => {
     }
   });
 
-  app.delete("/subject/:id", async (req, res, next) => {
+  // Delete subject by ID
+  app.delete("/subject/:id", ...adminOrSuperAdminAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       await deleteSubjectController(req, res);
     } catch (error) {

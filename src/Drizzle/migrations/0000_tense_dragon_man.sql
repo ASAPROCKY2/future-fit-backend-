@@ -6,6 +6,7 @@ CREATE TABLE "admin_users" (
 	"Role" varchar(50) DEFAULT 'admin' NOT NULL,
 	"IsActive" boolean DEFAULT true,
 	"LastLogin" timestamp,
+	"ImageURL" text,
 	"CreatedAt" timestamp DEFAULT now(),
 	CONSTRAINT "admin_users_Email_unique" UNIQUE("Email")
 );

@@ -10,11 +10,29 @@ import {
   getProgrammeWithRequirementsService,
 } from "./programmes.service";
 
-/* =============================
+/* IMPORT LOG SERVICES */
+import {
+  logCreateProgrammeService,
+  logUpdateProgrammeService,
+  logDeleteProgrammeService,
+} from "../logs/logs.service";
+
+/* =====================================================
+   SAFE LOG WRAPPER (Prevents logging from breaking API)
+===================================================== */
+const safeLog = async (logFn: () => Promise<any>) => {
+  try {
+    await logFn();
+  } catch (err) {
+    console.error("Programme logging failed:", err);
+  }
+};
+
+/* =====================================================
    CREATE PROGRAMME
-============================= */
+===================================================== */
 export const createProgrammeController = async (
-  req: Request,
+  req: any,
   res: Response
 ) => {
   try {
@@ -57,6 +75,16 @@ export const createProgrammeController = async (
       highlights
     });
 
+    if (req.user?.adminID) {
+      await safeLog(() =>
+        logCreateProgrammeService({
+          adminID: req.user.adminID,
+          programmeName,
+          ipAddress: req.ip,
+        })
+      );
+    }
+
     res.status(201).json({
       message: "Programme created successfully",
       data: created,
@@ -67,9 +95,9 @@ export const createProgrammeController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    GET ALL PROGRAMMES
-============================= */
+===================================================== */
 export const getAllProgrammesController = async (
   _req: Request,
   res: Response
@@ -83,9 +111,9 @@ export const getAllProgrammesController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    GET PROGRAMME BY ID
-============================= */
+===================================================== */
 export const getProgrammeByIdController = async (
   req: Request,
   res: Response
@@ -108,9 +136,9 @@ export const getProgrammeByIdController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    GET PROGRAMME BY CODE
-============================= */
+===================================================== */
 export const getProgrammeByCodeController = async (
   req: Request,
   res: Response
@@ -136,11 +164,11 @@ export const getProgrammeByCodeController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    UPDATE PROGRAMME
-============================= */
+===================================================== */
 export const updateProgrammeController = async (
-  req: Request,
+  req: any,
   res: Response
 ) => {
   try {
@@ -149,7 +177,25 @@ export const updateProgrammeController = async (
       return res.status(400).json({ message: "Invalid programme ID" });
     }
 
+    const existing = await getProgrammeByIdService(programmeID);
+    if (!existing) {
+      return res.status(404).json({ message: "Programme not found" });
+    }
+
     await updateProgrammeService(programmeID, req.body);
+
+    if (req.user?.adminID) {
+      const oldName = existing.programmeName;
+      const newName = req.body.programmeName || oldName;
+
+      await safeLog(() =>
+        logUpdateProgrammeService({
+          adminID: req.user.adminID,
+          programmeName: `${oldName} → ${newName}`,
+          ipAddress: req.ip,
+        })
+      );
+    }
 
     res.status(200).json({
       message: "Programme updated successfully",
@@ -160,11 +206,11 @@ export const updateProgrammeController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    DELETE PROGRAMME
-============================= */
+===================================================== */
 export const deleteProgrammeController = async (
-  req: Request,
+  req: any,
   res: Response
 ) => {
   try {
@@ -173,7 +219,22 @@ export const deleteProgrammeController = async (
       return res.status(400).json({ message: "Invalid programme ID" });
     }
 
+    const existing = await getProgrammeByIdService(programmeID);
+    if (!existing) {
+      return res.status(404).json({ message: "Programme not found" });
+    }
+
     await deleteProgrammeService(programmeID);
+
+    if (req.user?.adminID) {
+      await safeLog(() =>
+        logDeleteProgrammeService({
+          adminID: req.user.adminID,
+          programmeName: existing.programmeName,
+          ipAddress: req.ip,
+        })
+      );
+    }
 
     res.status(200).json({
       message: "Programme deleted successfully",
@@ -184,9 +245,9 @@ export const deleteProgrammeController = async (
   }
 };
 
-/* =============================
-   FILTER PROGRAMMES
-============================= */
+/* =====================================================
+   FILTER PROGRAMMES (UPDATED SAFELY)
+===================================================== */
 export const filterProgrammesController = async (
   req: Request,
   res: Response
@@ -204,6 +265,10 @@ export const filterProgrammesController = async (
       ? req.query.isActive[0]
       : req.query.isActive;
 
+    const nameParam = Array.isArray(req.query.name)
+      ? req.query.name[0]
+      : req.query.name;
+
     const minPoints = minPointsParam ? Number(minPointsParam) : undefined;
     const maxPoints = maxPointsParam ? Number(maxPointsParam) : undefined;
     const isActive =
@@ -215,6 +280,7 @@ export const filterProgrammesController = async (
       minPoints,
       maxPoints,
       isActive,
+      name: nameParam ? String(nameParam) : undefined, // ✅ NEW SAFE ADDITION
     });
 
     res.status(200).json({ data: programmes });
@@ -224,9 +290,9 @@ export const filterProgrammesController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    GET PROGRAMME WITH REQUIREMENTS
-============================= */
+===================================================== */
 export const getProgrammeWithRequirementsController = async (
   req: Request,
   res: Response

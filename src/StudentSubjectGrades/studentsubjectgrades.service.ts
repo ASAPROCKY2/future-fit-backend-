@@ -8,32 +8,45 @@ import {
 } from "../Drizzle/schema";
 
 /* =====================================================
-   HELPER: Resolve Grade Points (Letter OR Numeric)
+   🔥 CACHE KCSE GRADES & SUBJECTS ON SERVER START
 ===================================================== */
-const resolveGradePoints = async (
-  grade?: string,
-  gradePoints?: number
-): Promise<number> => {
+let gradeLetterMap: Map<string, number> = new Map();
+let gradePointsMap: Map<number, number> = new Map();
+let subjectsMap: Map<number, string> = new Map();
+
+const loadCaches = async () => {
+  const [kcseRecords, subjectRecords] = await Promise.all([
+    db.select().from(KCSEGradesTable),
+    db.select().from(SubjectsTable),
+  ]);
+
+  kcseRecords.forEach((r) => {
+    gradeLetterMap.set(r.grade, r.points);
+    gradePointsMap.set(r.points, r.points);
+  });
+
+  subjectRecords.forEach((s) => {
+    subjectsMap.set(s.subjectID, s.subjectName);
+  });
+};
+
+// Initialize caches once (async but safe)
+loadCaches().catch(console.error);
+
+/* =====================================================
+   HELPER: Resolve Grade Points FAST
+===================================================== */
+const resolveGradePoints = (grade?: string, gradePoints?: number): number => {
   if (grade) {
-    const [record] = await db
-      .select()
-      .from(KCSEGradesTable)
-      .where(eq(KCSEGradesTable.grade, grade));
-
-    if (!record) throw new Error("Invalid grade letter");
-    return record.points;
+    const points = gradeLetterMap.get(grade);
+    if (!points) throw new Error("Invalid grade letter");
+    return points;
   }
-
   if (gradePoints !== undefined) {
-    const [record] = await db
-      .select()
-      .from(KCSEGradesTable)
-      .where(eq(KCSEGradesTable.points, gradePoints));
-
-    if (!record) throw new Error("Invalid grade points");
-    return record.points;
+    const points = gradePointsMap.get(gradePoints);
+    if (!points) throw new Error("Invalid grade points");
+    return points;
   }
-
   throw new Error("Either grade letter or gradePoints must be provided");
 };
 
@@ -51,15 +64,11 @@ export const createStudentSubjectGradeService = async ({
   grade?: string;
   gradePoints?: number;
 }) => {
-  const points = await resolveGradePoints(grade, gradePoints);
+  const points = resolveGradePoints(grade, gradePoints);
 
   const [created] = await db
     .insert(StudentSubjectGradesTable)
-    .values({
-      submissionID,
-      subjectID,
-      gradePoints: points,
-    })
+    .values({ submissionID, subjectID, gradePoints: points })
     .returning({
       id: StudentSubjectGradesTable.id,
       submissionID: StudentSubjectGradesTable.submissionID,
@@ -71,7 +80,7 @@ export const createStudentSubjectGradeService = async ({
 };
 
 /* =====================================================
-   CREATE FULL STUDENT SUBMISSION WITH GRADES
+   CREATE FULL STUDENT SUBMISSION WITH GRADES (BULK)
 ===================================================== */
 export const createStudentSubmissionWithGradesService = async ({
   grades,
@@ -81,70 +90,60 @@ export const createStudentSubmissionWithGradesService = async ({
   if (!grades || grades.length === 0)
     throw new Error("Grades array is required");
 
-  /* ---------- Calculate Mean Points ---------- */
+  // Precompute points and mean in-memory
   let totalPoints = 0;
-
-  for (const g of grades) {
-    const points = await resolveGradePoints(g.grade, g.gradePoints);
+  const resolvedGrades = grades.map((g) => {
+    const points = resolveGradePoints(g.grade, g.gradePoints);
     totalPoints += points;
-  }
-
+    return { subjectID: g.subjectID, gradePoints: points };
+  });
   const meanPoints = Math.round(totalPoints / grades.length);
 
-  /* ---------- Insert Submission (FIXED RETURNING) ---------- */
-  const [submission] = await db
-    .insert(StudentSubmissionsTable)
-    .values({ meanPoints })
-    .returning({
-      submissionID: StudentSubmissionsTable.submissionID,
-      meanPoints: StudentSubmissionsTable.meanPoints,
-      submittedAt: StudentSubmissionsTable.submittedAt,
-    });
+  return db.transaction(async (tx) => {
+    const [submission] = await tx
+      .insert(StudentSubmissionsTable)
+      .values({ meanPoints })
+      .returning({
+        submissionID: StudentSubmissionsTable.submissionID,
+        meanPoints: StudentSubmissionsTable.meanPoints,
+        submittedAt: StudentSubmissionsTable.submittedAt,
+      });
 
-  if (!submission?.submissionID) {
-    throw new Error("Failed to create submission");
-  }
+    const submissionID = submission.submissionID;
 
-  const submissionID = submission.submissionID;
+    const createdGrades = await tx
+      .insert(StudentSubjectGradesTable)
+      .values(
+        resolvedGrades.map((g) => ({
+          submissionID,
+          subjectID: g.subjectID,
+          gradePoints: g.gradePoints,
+        }))
+      )
+      .returning({
+        id: StudentSubjectGradesTable.id,
+        submissionID: StudentSubjectGradesTable.submissionID,
+        subjectID: StudentSubjectGradesTable.subjectID,
+        gradePoints: StudentSubjectGradesTable.gradePoints,
+      });
 
-  /* ---------- Insert All Subject Grades ---------- */
-  const createdGrades = [];
-
-  for (const gradeObj of grades) {
-    const created = await createStudentSubjectGradeService({
-      submissionID,
-      subjectID: gradeObj.subjectID,
-      grade: gradeObj.grade,
-      gradePoints: gradeObj.gradePoints,
-    });
-
-    createdGrades.push(created);
-  }
-
-  return {
-    submission,
-    grades: createdGrades,
-  };
+    return { submission, grades: createdGrades };
+  });
 };
 
 /* =====================================================
-   GET ALL STUDENT SUBJECT GRADES
+   GET ALL STUDENT SUBJECT GRADES (FAST WITH CACHE)
 ===================================================== */
 export const getAllStudentSubjectGradesService = async () => {
-  return db
-    .select({
-      id: StudentSubjectGradesTable.id,
-      submissionID: StudentSubjectGradesTable.submissionID,
-      subjectID: StudentSubjectGradesTable.subjectID,
-      subjectName: SubjectsTable.subjectName,
-      gradePoints: StudentSubjectGradesTable.gradePoints,
-    })
+  const grades = await db
+    .select()
     .from(StudentSubjectGradesTable)
-    .innerJoin(
-      SubjectsTable,
-      eq(StudentSubjectGradesTable.subjectID, SubjectsTable.subjectID)
-    )
     .orderBy(desc(StudentSubjectGradesTable.id));
+
+  return grades.map((g) => ({
+    ...g,
+    subjectName: subjectsMap.get(g.subjectID) ?? "",
+  }));
 };
 
 /* =====================================================
@@ -153,42 +152,29 @@ export const getAllStudentSubjectGradesService = async () => {
 export const getStudentGradesBySubmissionService = async (
   submissionID: number
 ) => {
-  return db
-    .select({
-      id: StudentSubjectGradesTable.id,
-      subjectID: StudentSubjectGradesTable.subjectID,
-      subjectName: SubjectsTable.subjectName,
-      gradePoints: StudentSubjectGradesTable.gradePoints,
-    })
+  const grades = await db
+    .select()
     .from(StudentSubjectGradesTable)
-    .innerJoin(
-      SubjectsTable,
-      eq(StudentSubjectGradesTable.subjectID, SubjectsTable.subjectID)
-    )
     .where(eq(StudentSubjectGradesTable.submissionID, submissionID))
     .orderBy(desc(StudentSubjectGradesTable.id));
+
+  return grades.map((g) => ({
+    ...g,
+    subjectName: subjectsMap.get(g.subjectID) ?? "",
+  }));
 };
 
 /* =====================================================
    GET SINGLE GRADE BY ID
 ===================================================== */
 export const getStudentSubjectGradeByIdService = async (id: number) => {
-  const [grade] = await db
-    .select({
-      id: StudentSubjectGradesTable.id,
-      submissionID: StudentSubjectGradesTable.submissionID,
-      subjectID: StudentSubjectGradesTable.subjectID,
-      subjectName: SubjectsTable.subjectName,
-      gradePoints: StudentSubjectGradesTable.gradePoints,
-    })
+  const [g] = await db
+    .select()
     .from(StudentSubjectGradesTable)
-    .innerJoin(
-      SubjectsTable,
-      eq(StudentSubjectGradesTable.subjectID, SubjectsTable.subjectID)
-    )
     .where(eq(StudentSubjectGradesTable.id, id));
 
-  return grade ?? null;
+  if (!g) return null;
+  return { ...g, subjectName: subjectsMap.get(g.subjectID) ?? "" };
 };
 
 /* =====================================================
@@ -203,24 +189,14 @@ export const updateStudentSubjectGradeService = async (
     gradePoints?: number;
   }
 ) => {
-  let updateData: {
-    submissionID?: number;
-    subjectID?: number;
-    gradePoints?: number;
-  } = {};
+  let updateData: { submissionID?: number; subjectID?: number; gradePoints?: number } = {};
 
   if (updates.submissionID !== undefined)
     updateData.submissionID = updates.submissionID;
-
   if (updates.subjectID !== undefined)
     updateData.subjectID = updates.subjectID;
-
-  if (updates.grade || updates.gradePoints !== undefined) {
-    updateData.gradePoints = await resolveGradePoints(
-      updates.grade,
-      updates.gradePoints
-    );
-  }
+  if (updates.grade || updates.gradePoints !== undefined)
+    updateData.gradePoints = resolveGradePoints(updates.grade, updates.gradePoints);
 
   return db
     .update(StudentSubjectGradesTable)
@@ -232,12 +208,10 @@ export const updateStudentSubjectGradeService = async (
    DELETE GRADE
 ===================================================== */
 export const deleteStudentSubjectGradeService = async (id: number) =>
-  db.delete(StudentSubjectGradesTable).where(
-    eq(StudentSubjectGradesTable.id, id)
-  );
+  db.delete(StudentSubjectGradesTable).where(eq(StudentSubjectGradesTable.id, id));
 
 /* =====================================================
-   FILTER GRADES
+   FILTER GRADES (FAST WITH CACHE)
 ===================================================== */
 export const filterStudentSubjectGradesService = async (filters: {
   submissionID?: number;
@@ -246,40 +220,23 @@ export const filterStudentSubjectGradesService = async (filters: {
   maxPoints?: number;
 }) => {
   const conditions: SQL[] = [];
-
   if (filters.submissionID !== undefined)
-    conditions.push(
-      eq(StudentSubjectGradesTable.submissionID, filters.submissionID)
-    );
-
+    conditions.push(eq(StudentSubjectGradesTable.submissionID, filters.submissionID));
   if (filters.subjectID !== undefined)
-    conditions.push(
-      eq(StudentSubjectGradesTable.subjectID, filters.subjectID)
-    );
-
+    conditions.push(eq(StudentSubjectGradesTable.subjectID, filters.subjectID));
   if (filters.minPoints !== undefined)
-    conditions.push(
-      gte(StudentSubjectGradesTable.gradePoints, filters.minPoints)
-    );
-
+    conditions.push(gte(StudentSubjectGradesTable.gradePoints, filters.minPoints));
   if (filters.maxPoints !== undefined)
-    conditions.push(
-      lte(StudentSubjectGradesTable.gradePoints, filters.maxPoints)
-    );
+    conditions.push(lte(StudentSubjectGradesTable.gradePoints, filters.maxPoints));
 
-  return db
-    .select({
-      id: StudentSubjectGradesTable.id,
-      submissionID: StudentSubjectGradesTable.submissionID,
-      subjectID: StudentSubjectGradesTable.subjectID,
-      subjectName: SubjectsTable.subjectName,
-      gradePoints: StudentSubjectGradesTable.gradePoints,
-    })
+  const grades = await db
+    .select()
     .from(StudentSubjectGradesTable)
-    .innerJoin(
-      SubjectsTable,
-      eq(StudentSubjectGradesTable.subjectID, SubjectsTable.subjectID)
-    )
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(StudentSubjectGradesTable.id));
+
+  return grades.map((g) => ({
+    ...g,
+    subjectName: subjectsMap.get(g.subjectID) ?? "",
+  }));
 };

@@ -1,4 +1,5 @@
-import { Request, Response } from "express";
+import { Response } from "express";
+import { AuthRequest } from "../middleware/bearAuth";
 import {
   createSubjectService,
   getAllSubjectsService,
@@ -13,33 +14,58 @@ import {
   deleteProgrammeSubjectRequirementService,
 } from "./subjects.service";
 
-/* =============================
+import {
+  logCreateSubjectService,
+  logUpdateSubjectService,
+  logDeleteSubjectService,
+  createLogService,
+} from "../logs/logs.service";
+
+/* =====================================================
+   HELPER: Safe Logging (enhanced to show errors)
+===================================================== */
+const safeLog = async (
+  logFn: () => Promise<any>,
+  fallbackMessage?: string
+) => {
+  try {
+    await logFn();
+  } catch (err) {
+    console.error(fallbackMessage || "Logging failed:", err);
+  }
+};
+
+/* =====================================================
    CREATE SUBJECT
-============================= */
-export const createSubjectController = async (req: Request, res: Response) => {
+===================================================== */
+export const createSubjectController = async (req: AuthRequest, res: Response) => {
   try {
     const { subjectName } = req.body;
-
-    if (!subjectName) {
-      return res.status(400).json({ message: "Subject name is required." });
-    }
+    if (!subjectName) return res.status(400).json({ message: "Subject name is required." });
 
     const created = await createSubjectService({ subjectName });
 
-    res.status(201).json({
-      message: "Subject created successfully",
-      data: created,
-    });
+    const adminID = req.user?.adminID ?? 0; // fallback to 0 if undefined
+    await safeLog(() =>
+      logCreateSubjectService({
+        adminID,
+        subjectName,
+        ipAddress: req.ip || "unknown",
+      }),
+      `Failed to log creation of subject: ${subjectName}`
+    );
+
+    res.status(201).json({ message: "Subject created successfully", data: created });
   } catch (error: any) {
     console.error("createSubjectController:", error);
     res.status(500).json({ error: error.message });
   }
 };
 
-/* =============================
+/* =====================================================
    GET ALL SUBJECTS
-============================= */
-export const getAllSubjectsController = async (_req: Request, res: Response) => {
+===================================================== */
+export const getAllSubjectsController = async (_req: AuthRequest, res: Response) => {
   try {
     const subjects = await getAllSubjectsService();
     res.status(200).json({ data: subjects });
@@ -49,20 +75,16 @@ export const getAllSubjectsController = async (_req: Request, res: Response) => 
   }
 };
 
-/* =============================
+/* =====================================================
    GET SUBJECT BY ID
-============================= */
-export const getSubjectByIdController = async (req: Request, res: Response) => {
+===================================================== */
+export const getSubjectByIdController = async (req: AuthRequest, res: Response) => {
   try {
     const subjectID = Number(req.params.id);
-    if (isNaN(subjectID)) {
-      return res.status(400).json({ message: "Invalid subject ID" });
-    }
+    if (isNaN(subjectID)) return res.status(400).json({ message: "Invalid subject ID" });
 
     const subject = await getSubjectByIdService(subjectID);
-    if (!subject) {
-      return res.status(404).json({ message: "Subject not found" });
-    }
+    if (!subject) return res.status(404).json({ message: "Subject not found" });
 
     res.status(200).json({ data: subject });
   } catch (error: any) {
@@ -71,29 +93,17 @@ export const getSubjectByIdController = async (req: Request, res: Response) => {
   }
 };
 
-/* =============================
+/* =====================================================
    GET SUBJECT BY NAME
-============================= */
-export const getSubjectByNameController = async (
-  req: Request,
-  res: Response
-) => {
+===================================================== */
+export const getSubjectByNameController = async (req: AuthRequest, res: Response) => {
   try {
     let { name } = req.params;
-
-    // Fix for TypeScript string | string[] issue
-    if (Array.isArray(name)) {
-      name = name[0];
-    }
-
-    if (!name) {
-      return res.status(400).json({ message: "Subject name is required" });
-    }
+    if (Array.isArray(name)) name = name[0];
+    if (!name) return res.status(400).json({ message: "Subject name is required" });
 
     const subject = await getSubjectByNameService(name);
-    if (!subject) {
-      return res.status(404).json({ message: "Subject not found" });
-    }
+    if (!subject) return res.status(404).json({ message: "Subject not found" });
 
     res.status(200).json({ data: subject });
   } catch (error: any) {
@@ -102,17 +112,26 @@ export const getSubjectByNameController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    UPDATE SUBJECT
-============================= */
-export const updateSubjectController = async (req: Request, res: Response) => {
+===================================================== */
+export const updateSubjectController = async (req: AuthRequest, res: Response) => {
   try {
     const subjectID = Number(req.params.id);
-    if (isNaN(subjectID)) {
-      return res.status(400).json({ message: "Invalid subject ID" });
-    }
+    if (isNaN(subjectID)) return res.status(400).json({ message: "Invalid subject ID" });
+
+    const existingSubject = await getSubjectByIdService(subjectID);
+    if (!existingSubject) return res.status(404).json({ message: "Subject not found" });
 
     await updateSubjectService(subjectID, req.body);
+
+    const adminID = req.user?.adminID ?? 0;
+    const updatedName = req.body.subjectName?.trim() || existingSubject.subjectName;
+
+    await safeLog(() =>
+      logUpdateSubjectService({ adminID, subjectName: updatedName, ipAddress: req.ip || "unknown" }),
+      `Failed to log update for subject ID: ${subjectID}`
+    );
 
     res.status(200).json({ message: "Subject updated successfully" });
   } catch (error: any) {
@@ -121,17 +140,28 @@ export const updateSubjectController = async (req: Request, res: Response) => {
   }
 };
 
-/* =============================
+/* =====================================================
    DELETE SUBJECT
-============================= */
-export const deleteSubjectController = async (req: Request, res: Response) => {
+===================================================== */
+export const deleteSubjectController = async (req: AuthRequest, res: Response) => {
   try {
     const subjectID = Number(req.params.id);
-    if (isNaN(subjectID)) {
-      return res.status(400).json({ message: "Invalid subject ID" });
-    }
+    if (isNaN(subjectID)) return res.status(400).json({ message: "Invalid subject ID" });
+
+    const subject = await getSubjectByIdService(subjectID);
+    if (!subject) return res.status(404).json({ message: "Subject not found" });
 
     await deleteSubjectService(subjectID);
+
+    const adminID = req.user?.adminID ?? 0;
+    await safeLog(() =>
+      logDeleteSubjectService({
+        adminID,
+        subjectName: subject.subjectName || `ID ${subjectID}`,
+        ipAddress: req.ip || "unknown",
+      }),
+      `Failed to log deletion for subject ID: ${subjectID}`
+    );
 
     res.status(200).json({ message: "Subject deleted successfully" });
   } catch (error: any) {
@@ -140,10 +170,10 @@ export const deleteSubjectController = async (req: Request, res: Response) => {
   }
 };
 
-/* =============================
+/* =====================================================
    FILTER SUBJECTS
-============================= */
-export const filterSubjectsController = async (req: Request, res: Response) => {
+===================================================== */
+export const filterSubjectsController = async (req: AuthRequest, res: Response) => {
   try {
     const name =
       typeof req.query.name === "string"
@@ -160,18 +190,13 @@ export const filterSubjectsController = async (req: Request, res: Response) => {
   }
 };
 
-/* =============================
+/* =====================================================
    GET SUBJECTS REQUIRED FOR PROGRAMME
-============================= */
-export const getProgrammeSubjectsController = async (
-  req: Request,
-  res: Response
-) => {
+===================================================== */
+export const getProgrammeSubjectsController = async (req: AuthRequest, res: Response) => {
   try {
     const programmeID = Number(req.params.programmeID);
-    if (isNaN(programmeID)) {
-      return res.status(400).json({ message: "Invalid programme ID" });
-    }
+    if (isNaN(programmeID)) return res.status(400).json({ message: "Invalid programme ID" });
 
     const subjects = await getProgrammeSubjectsService(programmeID);
     res.status(200).json({ data: subjects });
@@ -181,90 +206,94 @@ export const getProgrammeSubjectsController = async (
   }
 };
 
-/* =============================
+/* =====================================================
    ADD SUBJECT TO PROGRAMME REQUIREMENTS
-============================= */
-export const addProgrammeSubjectRequirementController = async (
-  req: Request,
-  res: Response
-) => {
+===================================================== */
+export const addProgrammeSubjectRequirementController = async (req: AuthRequest, res: Response) => {
   try {
     const { programmeID, subjectID, minimumPoints, isMandatory } = req.body;
-
-    if (!programmeID || !subjectID || minimumPoints === undefined) {
+    if (!programmeID || !subjectID || minimumPoints === undefined)
       return res.status(400).json({
-        message:
-          "programmeID, subjectID and minimumPoints are required to add requirement",
+        message: "programmeID, subjectID and minimumPoints are required to add requirement",
       });
-    }
 
-    const created = await addProgrammeSubjectRequirementService({
-      programmeID,
-      subjectID,
-      minimumPoints,
-      isMandatory,
-    });
+    const created = await addProgrammeSubjectRequirementService({ programmeID, subjectID, minimumPoints, isMandatory });
 
-    res.status(201).json({
-      message: "Programme subject requirement added successfully",
-      data: created,
-    });
+    const adminID = req.user?.adminID ?? 0;
+    const subject = await getSubjectByIdService(subjectID);
+
+    await safeLog(() =>
+      createLogService({
+        adminID,
+        module: "SUBJECTS",
+        action: "ADD_REQUIREMENT",
+        description: `Added requirement - Programme: ${programmeID}, Subject: ${subject?.subjectName || subjectID}`,
+        ipAddress: req.ip || "unknown",
+      }),
+      `Failed to log adding requirement for subject ID: ${subjectID}`
+    );
+
+    res.status(201).json({ message: "Programme subject requirement added successfully", data: created });
   } catch (error: any) {
     console.error("addProgrammeSubjectRequirementController:", error);
     res.status(500).json({ error: error.message });
   }
 };
 
-/* =============================
+/* =====================================================
    UPDATE SUBJECT REQUIREMENT
-============================= */
-export const updateProgrammeSubjectRequirementController = async (
-  req: Request,
-  res: Response
-) => {
+===================================================== */
+export const updateProgrammeSubjectRequirementController = async (req: AuthRequest, res: Response) => {
   try {
     const requirementID = Number(req.params.requirementID);
-    if (isNaN(requirementID)) {
-      return res.status(400).json({ message: "Invalid requirement ID" });
-    }
+    if (isNaN(requirementID)) return res.status(400).json({ message: "Invalid requirement ID" });
 
     await updateProgrammeSubjectRequirementService(requirementID, req.body);
 
-    res.status(200).json({
-      message: "Programme subject requirement updated successfully",
-    });
-  } catch (error: any) {
-    console.error(
-      "updateProgrammeSubjectRequirementController:",
-      error
+    const adminID = req.user?.adminID ?? 0;
+    await safeLog(() =>
+      createLogService({
+        adminID,
+        module: "SUBJECTS",
+        action: "UPDATE_REQUIREMENT",
+        description: `Updated programme requirement ID: ${requirementID}`,
+        ipAddress: req.ip || "unknown",
+      }),
+      `Failed to log updating requirement ID: ${requirementID}`
     );
+
+    res.status(200).json({ message: "Programme subject requirement updated successfully" });
+  } catch (error: any) {
+    console.error("updateProgrammeSubjectRequirementController:", error);
     res.status(500).json({ error: error.message });
   }
 };
 
-/* =============================
+/* =====================================================
    DELETE SUBJECT REQUIREMENT
-============================= */
-export const deleteProgrammeSubjectRequirementController = async (
-  req: Request,
-  res: Response
-) => {
+===================================================== */
+export const deleteProgrammeSubjectRequirementController = async (req: AuthRequest, res: Response) => {
   try {
     const requirementID = Number(req.params.requirementID);
-    if (isNaN(requirementID)) {
-      return res.status(400).json({ message: "Invalid requirement ID" });
-    }
+    if (isNaN(requirementID)) return res.status(400).json({ message: "Invalid requirement ID" });
 
     await deleteProgrammeSubjectRequirementService(requirementID);
 
-    res.status(200).json({
-      message: "Programme subject requirement deleted successfully",
-    });
-  } catch (error: any) {
-    console.error(
-      "deleteProgrammeSubjectRequirementController:",
-      error
+    const adminID = req.user?.adminID ?? 0;
+    await safeLog(() =>
+      createLogService({
+        adminID,
+        module: "SUBJECTS",
+        action: "DELETE_REQUIREMENT",
+        description: `Deleted programme requirement ID: ${requirementID}`,
+        ipAddress: req.ip || "unknown",
+      }),
+      `Failed to log deleting requirement ID: ${requirementID}`
     );
+
+    res.status(200).json({ message: "Programme subject requirement deleted successfully" });
+  } catch (error: any) {
+    console.error("deleteProgrammeSubjectRequirementController:", error);
     res.status(500).json({ error: error.message });
   }
 };

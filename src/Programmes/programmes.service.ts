@@ -1,4 +1,4 @@
-import { eq, and, type SQL, desc, gte, lte } from "drizzle-orm";
+import { eq, and, type SQL, desc, gte, lte, ilike } from "drizzle-orm";
 import db from "../Drizzle/db";
 import {
   ProgrammesTable,
@@ -136,6 +136,7 @@ export const filterProgrammesService = async (filters: {
   minPoints?: number;
   maxPoints?: number;
   isActive?: boolean;
+  name?: string; // ✅ NEW SAFE OPTIONAL FIELD
 }) => {
   const conditions: SQL[] = [];
 
@@ -153,6 +154,13 @@ export const filterProgrammesService = async (filters: {
 
   if (filters.isActive !== undefined) {
     conditions.push(eq(ProgrammesTable.isActive, filters.isActive));
+  }
+
+  // ✅ NEW: Name search (case-insensitive, partial match)
+  if (filters.name && filters.name.trim() !== "") {
+    conditions.push(
+      ilike(ProgrammesTable.programmeName, `%${filters.name.trim()}%`)
+    );
   }
 
   return db

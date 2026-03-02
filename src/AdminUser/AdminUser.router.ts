@@ -2,6 +2,7 @@ import { Express, Request, Response, NextFunction } from "express";
 import {
   createAdminController,
   adminLoginController,
+  adminLogoutController, // ✅ NEW
   getAdminsController,
   getAdminByIdController,
   updateAdminController,
@@ -13,10 +14,19 @@ const AdminRoutes = (app: Express) => {
      PUBLIC ROUTES (No Auth)
   ====================================================== */
 
-  // Admin Login
+  // ✅ Admin Login
   app.post("/admins/login", async (req: Request, res: Response, next: NextFunction) => {
     try {
       await adminLoginController(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ✅ Admin Logout (NEW)
+  app.post("/admins/logout", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await adminLogoutController(req, res);
     } catch (error) {
       next(error);
     }

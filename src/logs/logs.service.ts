@@ -1,9 +1,6 @@
 import { eq, desc } from "drizzle-orm";
 import db from "../Drizzle/db";
-import {
-  SystemLogsTable,
-  AdminUsersTable,
-} from "../Drizzle/schema";
+import { SystemLogsTable, AdminUsersTable } from "../Drizzle/schema";
 
 /* =============================
    CREATE LOG (Generic)
@@ -21,25 +18,30 @@ export const createLogService = async ({
   description?: string;
   ipAddress?: string;
 }) => {
-  const [created] = await db
-    .insert(SystemLogsTable)
-    .values({
-      adminID,
-      action,
-      module,
-      description,
-      ipAddress,
-    })
-    .returning();
+  try {
+    const safeDescription = description?.trim() || "No description provided";
 
-  return created;
+    const [created] = await db
+      .insert(SystemLogsTable)
+      .values({
+        adminID,
+        action,
+        module,
+        description: safeDescription,
+        ipAddress,
+      })
+      .returning();
+
+    return created;
+  } catch (error: any) {
+    console.error("createLogService error:", error);
+    throw new Error("Failed to create log entry");
+  }
 };
 
 /* =============================
    AUTHENTICATION LOGS
 ============================= */
-
-// Admin Login Log
 export const logAdminLoginService = async ({
   adminID,
   ipAddress,
@@ -56,7 +58,6 @@ export const logAdminLoginService = async ({
   });
 };
 
-// Admin Logout Log
 export const logAdminLogoutService = async ({
   adminID,
   ipAddress,
@@ -76,7 +77,6 @@ export const logAdminLogoutService = async ({
 /* =============================
    PROGRAMME LOGS
 ============================= */
-
 export const logCreateProgrammeService = async ({
   adminID,
   programmeName,
@@ -90,7 +90,7 @@ export const logCreateProgrammeService = async ({
     adminID,
     action: "CREATE",
     module: "PROGRAMME",
-    description: `Created programme: ${programmeName}`,
+    description: `Created programme: ${programmeName || "Unnamed programme"}`,
     ipAddress,
   });
 };
@@ -108,7 +108,7 @@ export const logUpdateProgrammeService = async ({
     adminID,
     action: "UPDATE",
     module: "PROGRAMME",
-    description: `Updated programme: ${programmeName}`,
+    description: `Updated programme: ${programmeName || "Unnamed programme"}`,
     ipAddress,
   });
 };
@@ -126,7 +126,7 @@ export const logDeleteProgrammeService = async ({
     adminID,
     action: "DELETE",
     module: "PROGRAMME",
-    description: `Deleted programme: ${programmeName}`,
+    description: `Deleted programme: ${programmeName || "Unnamed programme"}`,
     ipAddress,
   });
 };
@@ -134,7 +134,6 @@ export const logDeleteProgrammeService = async ({
 /* =============================
    SUBJECT LOGS
 ============================= */
-
 export const logCreateSubjectService = async ({
   adminID,
   subjectName,
@@ -148,7 +147,7 @@ export const logCreateSubjectService = async ({
     adminID,
     action: "CREATE",
     module: "SUBJECT",
-    description: `Created subject: ${subjectName}`,
+    description: `Created subject: ${subjectName || "Unnamed subject"}`,
     ipAddress,
   });
 };
@@ -159,14 +158,15 @@ export const logUpdateSubjectService = async ({
   ipAddress,
 }: {
   adminID: number;
-  subjectName: string;
+  subjectName?: string;
   ipAddress?: string;
 }) => {
+  const safeSubjectName = subjectName?.trim() || "Unnamed subject";
   return createLogService({
     adminID,
     action: "UPDATE",
     module: "SUBJECT",
-    description: `Updated subject: ${subjectName}`,
+    description: `Updated subject: ${safeSubjectName}`,
     ipAddress,
   });
 };
@@ -177,14 +177,15 @@ export const logDeleteSubjectService = async ({
   ipAddress,
 }: {
   adminID: number;
-  subjectName: string;
+  subjectName?: string;
   ipAddress?: string;
 }) => {
+  const safeSubjectName = subjectName?.trim() || "Unnamed subject";
   return createLogService({
     adminID,
     action: "DELETE",
     module: "SUBJECT",
-    description: `Deleted subject: ${subjectName}`,
+    description: `Deleted subject: ${safeSubjectName}`,
     ipAddress,
   });
 };
@@ -206,10 +207,7 @@ export const getAllLogsService = async () => {
       adminEmail: AdminUsersTable.email,
     })
     .from(SystemLogsTable)
-    .leftJoin(
-      AdminUsersTable,
-      eq(SystemLogsTable.adminID, AdminUsersTable.adminID)
-    )
+    .leftJoin(AdminUsersTable, eq(SystemLogsTable.adminID, AdminUsersTable.adminID))
     .orderBy(desc(SystemLogsTable.createdAt));
 };
 
@@ -226,7 +224,7 @@ export const getLogByIdService = async (logID: number) => {
 };
 
 /* =============================
-   DELETE OLD LOGS (OPTIONAL CLEANUP)
+   DELETE OLD LOGS
 ============================= */
 export const deleteLogService = async (logID: number) =>
   db.delete(SystemLogsTable).where(eq(SystemLogsTable.logID, logID));
